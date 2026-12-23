@@ -17,6 +17,8 @@ import './style.css';
 import AgentPanel from './AgentPanel.jsx';
 
 import './readability.css';
+import Analytics from './Analytics.jsx';
+import { LayoutDashboard, ChartColumn, Database } from 'lucide-react';
 
 
 
@@ -376,7 +378,7 @@ function parseCsv(text, featureNames) {
 
 function App() {
 
-  const [tab, setTab] = useState('personal');
+  const [tab, setTab] = useState('overview');
 
   const [online, setOnline] = useState(false);
 
@@ -751,9 +753,22 @@ function App() {
 
 
 
-  const activeRecordId = tab === 'personal' ? singleResult?.history_id : batchResult?.history_id;
+  const pages = {
+    overview: ['Tổng quan hệ thống', LayoutDashboard],
+    personal: ['Dự đoán cá nhân', UserRound],
+    batch: ['Dự đoán hàng loạt', FileSpreadsheet],
+    history: ['Lịch sử phiên', History],
+    comparison: ['So sánh mô hình', ChartColumn],
+    explore: ['Khám phá dữ liệu', Database],
+  };
 
-
+  function navigate(next) {
+    setTab(next);
+    setSuccess('');
+    if (online) setError('');
+    if (next === 'history') refreshHistory().catch(err => setError(err.message));
+    window.scrollTo(0, 0);
+  }
 
   return (
 
@@ -777,26 +792,13 @@ function App() {
 
         <div className="nav-caption">CHỨC NĂNG CHÍNH</div>
 
-        <nav className="main-nav">
-
-          <button className={`nav-item ${tab === 'personal' ? 'active' : ''}`} onClick={() => setTab('personal')}>
-
-            <UserRound size={19} /> <span>Dự đoán cá nhân</span>
-
-          </button>
-
-          <button className={`nav-item ${tab === 'batch' ? 'active' : ''}`} onClick={() => setTab('batch')}>
-
-            <FileSpreadsheet size={19} /> <span>Dự đoán hàng loạt</span>
-
-          </button>
-
-          <button className={`nav-item ${tab === 'history' ? 'active' : ''}`} onClick={() => { setTab('history'); refreshHistory().catch(err => setError(err.message)); }}>
-
-            <History size={19} /> <span>Lịch sử phiên</span>
-
-          </button>
-
+        <nav className="main-nav" aria-label="Chức năng chính">
+          {Object.entries(pages).map(([id, [title, Icon]]) => (
+            <button key={id} className={'nav-item' + (tab === id ? ' active' : '')}
+              aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}>
+              <Icon size={19} /> <span>{title}</span>
+            </button>
+          ))}
         </nav>
 
         <div className="sidebar-bottom">
@@ -813,7 +815,7 @@ function App() {
 
         <header className="topbar">
 
-          <div className="breadcrumb"><span>BreastCare AI</span><b>/</b><strong>{tab === 'personal' ? 'Dự đoán cá nhân' : tab === 'batch' ? 'Dự đoán hàng loạt' : 'Lịch sử phiên'}</strong></div>
+          <div className="breadcrumb"><span>BreastCare AI</span><b>/</b><strong>{pages[tab][0]}</strong></div>
 
           <div className={`api-status ${online ? 'online' : 'offline'}`}>
 
@@ -834,6 +836,17 @@ function App() {
           {success && <div className="alert alert-success"><CheckCircle2 size={18} /><span>{success}</span><button onClick={() => setSuccess('')} aria-label="Đóng"><XCircle size={17} /></button></div>}
 
 
+
+          {['overview', 'comparison', 'explore'].includes(tab) && (
+            <>
+              <PageHeading eyebrow="BREASTCARE AI · WDBC" title={pages[tab][0]} description={{
+                overview: 'Theo dõi dữ liệu huấn luyện và hiệu quả của mô hình đang dùng để dự đoán.',
+                comparison: 'So sánh các mô hình trên cùng tập mẫu. Lớp dương là mẫu ác tính.',
+                explore: 'Khảo sát phân bố từng đặc trưng nhân tế bào theo nhãn gốc của bộ dữ liệu WDBC.'
+              }[tab]} />
+              {info && dataset && <Analytics tab={tab} info={info} dataset={dataset} api={api} navigate={navigate} />}
+            </>
+          )}
 
           {tab === 'personal' && (
 

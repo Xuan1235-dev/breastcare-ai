@@ -25,6 +25,36 @@ def tearDownModule():
 
 
 class PredictionTests(unittest.TestCase):
+    def test_comparison_reports(self):
+        from backend.main import model_comparison, model_name
+        reports = model_comparison()
+        for split in ('validation', 'test'):
+            rows = reports[split]
+            self.assertEqual(len(rows), 4)
+            for row in rows:
+                tp, tn = row['True_Positives'], row['True_Negatives']
+                fn, fp = row['False_Negatives'], row['False_Positives']
+                self.assertEqual(tp + fn, metadata['split'][split + '_malignant'])
+                self.assertAlmostEqual(row['Accuracy'], (tp + tn) / (tp + tn + fp + fn))
+                self.assertAlmostEqual(row['Recall'], tp / (tp + fn))
+                self.assertAlmostEqual(row['Precision'], tp / (tp + fp))
+                self.assertAlmostEqual(row['F1'], 2 * tp / (2 * tp + fp + fn))
+        chosen = next(r for r in reports['validation'] if r['Model'] == model_name)
+        self.assertEqual(chosen['Recall'], max(r['Recall'] for r in reports['validation']))
+
+    def test_distributions(self):
+        from backend.main import dataset_summary, feature_distribution
+        from fastapi import HTTPException
+        summary = dataset_summary()
+        for feature in features:
+            data = feature_distribution(feature)
+            for group in ('benign', 'malignant'):
+                self.assertEqual(len(data[group]['bins']), len(data['edges']) - 1)
+                self.assertEqual(sum(data[group]['bins']), summary[group])
+        with self.assertRaises(HTTPException) as err:
+            feature_distribution('malignant')
+        self.assertEqual(err.exception.status_code, 422)
+
     def test_split_integrity(self):
         parts = [pd.read_csv(ROOT / 'data' / f'{name}.csv') for name in ('train', 'validation', 'test')]
         signatures = [set(map(tuple, part[features].to_numpy())) for part in parts]

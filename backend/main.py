@@ -291,6 +291,42 @@ def dataset_summary():
     }
 
 
+@app.get("/api/model-comparison")
+def model_comparison():
+    """Both CSV reports use 0.50, before any model-specific threshold tuning."""
+    reports = {}
+    for split, filename in (("validation", "validation_comparison.csv"), ("test", "model_comparison.csv")):
+        try:
+            table = pd.read_csv(ROOT / "results" / filename)
+            counts = table[["True_Positives", "False_Positives", "True_Negatives", "False_Negatives"]]
+            scores = table[["Accuracy", "Recall", "Precision", "F1", "ROC_AUC", "Specificity"]]
+            if (table.empty or table.Model.duplicated().any() or model_name not in table.Model.values
+                    or not counts.sum(axis=1).eq(metadata["split"][split]).all()
+                    or not (counts >= 0).all().all() or not (counts % 1 == 0).all().all()
+                    or not ((scores >= 0) & (scores <= 1)).all().all()):
+                raise ValueError
+            reports[split] = table[["Model", *scores.columns, *counts.columns]].to_dict("records")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(503, f"Không đọc được báo cáo {split} phù hợp với mô hình.")
+    return {"threshold": 0.5, **reports}
+
+
+@app.get("/api/feature-distribution")
+def feature_distribution(feature: str):
+    if feature not in features:
+        raise HTTPException(422, "Đặc trưng không có trong bộ dữ liệu.")
+    values = dataset[feature]
+    edges = np.histogram_bin_edges(values.dropna(), bins=14)
+    groups = {}
+    for label, name in enumerate(("benign", "malignant")):
+        series = values[dataset.malignant == label].dropna()
+        groups[name] = {
+            "count": len(series), "mean": float(series.mean()), "median": float(series.median()),
+            "bins": np.histogram(series, bins=edges)[0].tolist(),
+        }
+    return {"feature": feature, "edges": edges.tolist(), **groups}
+
+
 @app.get("/api/examples")
 def examples():
     return {
