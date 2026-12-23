@@ -4,8 +4,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 import json
 import math
@@ -118,10 +116,6 @@ class PredictionInput(BaseModel):
 
 class BatchInput(BaseModel):
     rows: list[list[float]] = Field(min_length=1, max_length=100)
-
-
-class NotifyInput(BaseModel):
-    history_id: str = Field(min_length=1, max_length=36)
 
 
 class AgentMessage(BaseModel):
@@ -239,57 +233,6 @@ def get_owned_record(history_id: str, session_id: str) -> PredictionHistory:
         return record
 
 
-def notification_summary(record: PredictionHistory) -> str:
-    mode_text = "Dự đoán cá nhân" if record.mode == "individual" else "Dự đoán hàng loạt"
-    lines = [
-        "BREASTCARE AI - KẾT QUẢ THỰC NGHIỆM",
-        f"Chức năng: {mode_text}",
-        f"Thời gian: {record.created_at or 'Không rõ'}",
-        f"Mô hình: {record.model_name}",
-        f"Ngưỡng phân loại: {record.threshold:.2f}",
-        f"Tổng số mẫu: {record.total}",
-        f"Dự đoán ác tính: {record.malignant_count}",
-        f"Dự đoán lành tính: {record.benign_count}",
-    ]
-    results = json.loads(record.results_json)
-    if record.mode == "individual" and results:
-        lines += [
-            f"Kết quả: {results[0]['prediction']}",
-            f"Xác suất ác tính do mô hình ước lượng: {results[0]['malignant_probability']:.2%}",
-        ]
-    elif record.mode == "batch":
-        lines.append("Chi tiết tối đa 20 mẫu đầu:")
-        for index, item in enumerate(results[:20], start=1):
-            lines.append(f"{index}. {item['prediction']} - xác suất ác tính {item['malignant_probability']:.2%}")
-        if len(results) > 20:
-            lines.append(f"... còn {len(results) - 20} mẫu trong lịch sử trên website.")
-    lines += ["", DISCLAIMER]
-    return "\n".join(lines)
-
-
-def send_telegram(message: str) -> None:
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat_id:
-        raise HTTPException(status_code=503, detail="Chua cau hinh TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID tren Backend")
-    payload = json.dumps({"chat_id": chat_id, "text": message}).encode("utf-8")
-    request = Request(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=20) as response:
-            body = json.loads(response.read().decode("utf-8"))
-            if not body.get("ok"):
-                raise HTTPException(status_code=502, detail="Telegram tu choi yeu cau gui tin nhan")
-    except HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Telegram HTTP {exc.code}")
-    except URLError:
-        raise HTTPException(status_code=502, detail="Backend khong ket noi duoc Telegram")
-
-
 @app.get("/api/health")
 def health():
     try:
@@ -303,7 +246,6 @@ def health():
         "model_loaded": True,
         "dataset_loaded": True,
         "database_connected": database_ok,
-        "telegram_configured": bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID")),
         "version": "3.1.0",
     }
 
@@ -445,17 +387,6 @@ def predict_batch(
         "history_id": history_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-
-
-@app.post("/api/notify/telegram")
-def notify_telegram(
-    data: NotifyInput,
-    x_session_id: str = Header(..., alias="X-Session-ID"),
-):
-    session_id = require_session_id(x_session_id)
-    record = get_owned_record(data.history_id, session_id)
-    send_telegram(notification_summary(record))
-    return {"sent": True, "message": "Da gui ket qua toi Telegram Bot"}
 
 
 @app.post('/api/agent/analyze')

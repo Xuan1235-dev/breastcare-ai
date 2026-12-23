@@ -6,7 +6,7 @@ import {
 
   Activity, AlertTriangle, Bot, CheckCircle2, Clock3, Download, FileSpreadsheet,
 
-  HeartPulse, History, RefreshCw, Send, ShieldCheck, Trash2, UploadCloud,
+  HeartPulse, History, RefreshCw, ShieldCheck, Trash2, UploadCloud,
 
   UserRound, XCircle
 
@@ -380,8 +380,6 @@ function App() {
 
   const [online, setOnline] = useState(false);
 
-  const [health, setHealth] = useState(null);
-
   const [info, setInfo] = useState(null);
 
   const [dataset, setDataset] = useState(null);
@@ -399,8 +397,6 @@ function App() {
   const [history, setHistory] = useState([]);
 
   const [busy, setBusy] = useState(false);
-
-  const [notifyBusy, setNotifyBusy] = useState('');
 
 
 
@@ -464,8 +460,6 @@ function App() {
         const [infoData, datasetData] = await Promise.all([read('/api/info'), read('/api/dataset')]);
 
         if (!active) return;
-
-        setHealth(healthData);
 
         setOnline(healthData.status === 'ok' && healthData.model_loaded);
 
@@ -733,18 +727,6 @@ function App() {
 
 
 
-  async function sendTelegram(historyId) {
-    setNotifyBusy(`telegram:${historyId}`); setError(''); setSuccess('');
-    try {
-      const result = await api('/api/notify/telegram', {
-        method: 'POST',
-        body: JSON.stringify({ history_id: historyId })
-      });
-      setSuccess(result.message || 'Đã gửi kết quả đến Telegram Bot.');
-    } catch (err) { setError(err.message); }
-    finally { setNotifyBusy(''); }
-  }
-
   async function clearHistory() {
 
     if (!window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử của phiên trình duyệt này?')) return;
@@ -943,24 +925,6 @@ function App() {
 
                   {singleResult && <button className="btn btn-light agent-open" onClick={() => openAgent(singleResult.history_id, 0, singleResult, 'Mẫu cá nhân')}><Bot size={17} /> Hỏi trợ lý về ca này</button>}
 
-                  {singleResult && <NotificationPanel
-
-                    historyId={singleResult.history_id}
-
-                    health={health}
-
-
-
-
-
-                    notifyBusy={notifyBusy}
-
-                    
-
-                    onTelegram={sendTelegram}
-
-                  />}
-
                 </aside>
 
               </div>
@@ -1024,24 +988,6 @@ function App() {
                   </div>
 
                   <div className="table-scroll"><table><thead><tr><th>STT</th><th>Kết quả dự đoán</th><th>Xác suất ác tính</th><th>Trợ lý AI</th></tr></thead><tbody>{batchResult.items.map((item, index) => <tr key={index}><td>{index + 1}</td><td><ResultBadge item={item} /></td><td>{percent(item.malignant_probability)}</td><td><button className="btn btn-light" onClick={() => openAgent(batchResult.history_id, index, item, `Mẫu ${index + 1} · hàng loạt`)}><Bot size={15} /> Hỏi trợ lý</button></td></tr>)}</tbody></table></div>
-
-                  <NotificationPanel
-
-                    historyId={batchResult.history_id}
-
-                    health={health}
-
-
-
-
-
-                    notifyBusy={notifyBusy}
-
-                    
-
-                    onTelegram={sendTelegram}
-
-                  />
 
                 </section>
 
@@ -1173,21 +1119,6 @@ function PredictionResult({ result }) {
 
   </div>;
 
-}
-
-function NotificationPanel({ historyId, health, notifyBusy, onTelegram }) {
-  if (!historyId) return null;
-  const telegramBusy = notifyBusy === `telegram:${historyId}`;
-  return <div className="notification-panel">
-    <div className="notification-heading"><Bot size={18} /><b>Gửi kết quả đến Telegram Bot</b></div>
-    <p>Kết quả được gửi đến cuộc trò chuyện Telegram đã cấu hình trên Backend.</p>
-    <button className="btn btn-primary" onClick={() => onTelegram(historyId)}
-      disabled={Boolean(notifyBusy) || !health?.telegram_configured}>
-      <Send size={16} /> {telegramBusy ? 'Đang gửi...' : 'Gửi đến Telegram Bot'}
-    </button>
-    {!health?.telegram_configured && <small className="config-hint">Chưa cấu hình Telegram Bot. Cần điền TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trên Backend, sau đó khởi động lại Backend và tải lại trang.</small>}
-    <small className="privacy-hint">Bot Token được lưu trên Backend. Tin nhắn gửi tới Chat ID đã cấu hình, không tự gửi tới tài khoản Telegram của người đang truy cập website.</small>
-  </div>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);
