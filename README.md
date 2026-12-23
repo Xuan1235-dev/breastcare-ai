@@ -8,7 +8,7 @@ Bản này bao gồm mã nguồn Frontend/Backend, dữ liệu WDBC mẫu, dữ 
 - Dự đoán cá nhân bằng cách nhập 30 chỉ số hoặc tải CSV có đúng 1 mẫu.
 - Dự đoán hàng loạt từ CSV 1–100 mẫu; xem trước dữ liệu và xuất CSV gồm dữ liệu đầu vào + kết quả.
 - Lịch sử phiên được lưu ở Backend (SQLite local; PostgreSQL cho cloud).
-- Gửi kết quả tới Telegram Bot hoặc email SMTP sau khi cấu hình thông tin ở Backend.
+- Gửi kết quả tới Telegram Bot sau khi cấu hình thông tin ở Backend.
 - Huấn luyện WDBC theo tỷ lệ Train 70%, Validation 15%, Test 15%.
 
 ## 2. Cài đặt trên Windows / VS Code
@@ -77,23 +77,17 @@ Các báo cáo mới: `results/split_metrics.csv`, `results/{train,validation,te
 
 **Lưu ý:** Dữ liệu mới tải lên được đưa qua mô hình hiện có để dự đoán, không tự động trở thành dữ liệu huấn luyện. Muốn huấn luyện lại cần bộ dữ liệu có nhãn chẩn đoán thực tế. Dữ liệu đầu vào phải tương thích 30 đặc trưng WDBC; dữ liệu có cấu trúc/đơn vị khác cần được chuẩn hóa trước.
 
-## 5. Cấu hình Telegram và email
+## 5. Cấu hình Telegram
 
 Sao chép `.env.example` thành `.env` ở thư mục gốc và điền thông tin:
 
 ```env
 TELEGRAM_BOT_TOKEN=token_bot
 TELEGRAM_CHAT_ID=chat_id
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=email_gui
-SMTP_PASSWORD=mat_khau_ung_dung
-SMTP_FROM=email_gui
-SMTP_USE_TLS=true
 FRONTEND_ORIGIN=http://127.0.0.1:5173
 ```
 
-Với Gmail, dùng App Password (mật khẩu ứng dụng), không dùng mật khẩu đăng nhập thông thường. Khởi động lại Backend sau khi sửa `.env`. Không đưa `.env` lên GitHub.
+Khởi động lại Backend sau khi sửa `.env`. Không đưa `.env` lên GitHub.
 
 ## 6. Triển khai Vercel + Render
 

@@ -26,6 +26,7 @@ class AgentRequest(BaseModel):
     sample_index: int = Field(default=0, ge=0, le=99)
     question: str = Field(min_length=1, max_length=1500)
     consent: bool = False
+    report_only: bool = False
 
 FORMAT = {'type': 'json_schema', 'name': 'case_explanation', 'strict': True, 'schema': {
     'type':'object', 'properties': {
@@ -123,7 +124,7 @@ def validated_answer_or_fallback(payload, passages, result, sensitivity):
               "Đây là mức thay đổi đầu ra của SVM, không chứng minh một đặc trưng gây ung thư. "
               "Radius/area trong WDBC là đặc trưng hình thái nhân tế bào, không phải kích thước khối u. "
               + source_note + ' '
-              "Phần trích dẫn sinh tự động chưa đạt kiểm tra nên hệ thống chỉ hiển thị phân tích định lượng và danh mục nguồn đã truy xuất.")
+              "Đây là báo cáo định lượng từ mô hình và tài liệu tham khảo, không phải câu trả lời của Ollama.")
     return {'answer': answer, 'citations': sources,
             'limitations': ['Câu trả lời dự phòng: không sử dụng phát biểu y khoa chưa xác minh từ Ollama.',
                             'Độ nhạy thay thế từng đặc trưng không phải SHAP, quan hệ nhân quả hoặc chứng cứ chẩn đoán lâm sàng.',
@@ -147,9 +148,13 @@ def install(app, get_owned_record, require_session_id, features, dataset, infer)
                 count = 0
             finally:
                 gate.release()
-        available = ollama_status()
-        _, model = ollama_configuration()
-        return {'configured': available and count > 0 and os.getenv('AGENT_ENABLED', 'true').lower() == 'true',
+        enabled = os.getenv('AGENT_ENABLED', 'true').lower() == 'true'
+        try:
+            _, model = ollama_configuration()
+            available = enabled and ollama_status()
+        except ValueError:
+            model, available = None, False
+        return {'configured': available and count > 0, 'report_available': enabled and count > 0,
                 'has_key': True, 'passages': count, 'provider': 'Ollama (cục bộ)',
                 'enabled': os.getenv('AGENT_ENABLED', 'true').lower() == 'true',
                 'local_available': available, 'model': model,
@@ -164,7 +169,9 @@ def install(app, get_owned_record, require_session_id, features, dataset, infer)
             raise HTTPException(400, 'Mẫu không tồn tại trong ca này.')
         if not data.consent:
             raise HTTPException(400, 'Cần bật trợ lý và xác nhận xử lý chỉ số ca trên Ollama cục bộ.')
-        if not ollama_status():
+        if os.getenv('AGENT_ENABLED', 'true').lower() != 'true':
+            raise HTTPException(503, 'Trợ lý đã tắt trên máy chủ.')
+        if not data.report_only and not ollama_status():
             raise HTTPException(503, 'Không kết nối được mô hình Ollama cục bộ. Kiểm tra ollama serve và OLLAMA_MODEL.')
         if not gate.acquire(blocking=False):
             raise HTTPException(429, 'Trợ lý đang xử lý một câu hỏi. Vui lòng thử lại sau.')
@@ -224,6 +231,11 @@ def install(app, get_owned_record, require_session_id, features, dataset, infer)
         # Keep at most four passages in the LLM prompt; the full indexed corpus
         # remains untouched. Preference follows retrieval order, deduplicated.
         passages = list({r['id']:r for r in initial + extra}.values())[:4]
+        if data.report_only:
+            payload, _ = validated_answer_or_fallback(None, passages, result, sensitivity)
+            payload.update(mode='report', sources=[evidence[i] for i in payload['citations']],
+                           steps=trace, sensitivity=sensitivity, sample_index=data.sample_index)
+            return payload
         # Short local context for a 4B model; full 30-feature context is still provided.
         source_data = [{k:v for k,v in r.items() if k in ('id','title','version','source','text')}
                        for r in passages]

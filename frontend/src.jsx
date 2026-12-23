@@ -6,7 +6,7 @@ import {
 
   Activity, AlertTriangle, Bot, CheckCircle2, Clock3, Download, FileSpreadsheet,
 
-  HeartPulse, History, Mail, RefreshCw, Send, ShieldCheck, Trash2, UploadCloud,
+  HeartPulse, History, RefreshCw, Send, ShieldCheck, Trash2, UploadCloud,
 
   UserRound, XCircle
 
@@ -21,7 +21,10 @@ import './readability.css';
 
 
 
-const API = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+// Vercel forwards /api through frontend/vercel.json, including session headers.
+const API = window.location.hostname.endsWith('.vercel.app')
+  ? ''
+  : (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')).replace(/\/$/, '');
 
 const DISCLAIMER = 'Kết quả chỉ phục vụ học tập và nghiên cứu, không thay thế kết luận chẩn đoán của bác sĩ.';
 
@@ -399,7 +402,7 @@ function App() {
 
   const [notifyBusy, setNotifyBusy] = useState('');
 
-  const [email, setEmail] = useState('');
+
 
   const [error, setError] = useState('');
 
@@ -433,31 +436,32 @@ function App() {
 
 
 
-  async function refreshHealth() {
-
-    const result = await api('/api/health');
-
-    setHealth(result);
-
-    setOnline(result.status === 'ok' && result.model_loaded);
-
-  }
+  const [connecting, setConnecting] = useState(true);
+  const [retry, setRetry] = useState(0);
 
 
 
   useEffect(() => {
 
     let active = true;
+    let timer;
+    const controller = new AbortController();
+    const deadline = Date.now() + 120000;
+    setConnecting(true);
+    setError('');
 
-    (async () => {
+    async function connect() {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
+      const read = path => api(path, { signal, cache: 'no-store' });
 
       try {
 
-        const [healthData, infoData, datasetData] = await Promise.all([
-
-          api('/api/health'), api('/api/info'), api('/api/dataset')
-
-        ]);
+        const healthData = await read('/api/health');
+        if (healthData.status !== 'ok' || !healthData.model_loaded) {
+          throw new Error(healthData.database_connected === false
+            ? 'Backend chưa kết nối được cơ sở dữ liệu' : 'Mô hình chưa sẵn sàng');
+        }
+        const [infoData, datasetData] = await Promise.all([read('/api/info'), read('/api/dataset')]);
 
         if (!active) return;
 
@@ -475,27 +479,37 @@ function App() {
 
         setValues(initial);
 
-        const historyData = await api('/api/history?limit=50');
-
-        if (active) setHistory(historyData.items || []);
+        setConnecting(false);
+        read('/api/history?limit=50').then(data => {
+          if (active) setHistory(data.items || []);
+        }).catch(() => {
+          if (active) setError('Không tải được lịch sử phiên. Bạn vẫn có thể phân tích mẫu.');
+        });
 
       } catch (err) {
 
         if (active) {
 
+          if (Date.now() < deadline) {
+            timer = setTimeout(connect, 5000);
+            return;
+          }
           setOnline(false);
-
-          setError(`Không tải được dữ liệu từ Backend: ${err.message}. Hãy kiểm tra Render hoặc chạy Backend ở cổng 8000.`);
+          setConnecting(false);
+          setError(`Không tải được dữ liệu từ API. ${err instanceof SyntaxError ? 'Máy chủ chưa trả về JSON.' : err.message}`);
 
         }
 
       }
 
-    })();
-
-    return () => { active = false; };
-
-  }, []);
+    }
+    connect();
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [retry]);
 
 
 
@@ -719,31 +733,17 @@ function App() {
 
 
 
-  async function sendEmail(historyId) {
-
-    if (!email.trim()) { setError('Hãy nhập địa chỉ email nhận kết quả.'); return; }
-
-    setNotifyBusy(`email:${historyId}`); setError(''); setSuccess('');
-
+  async function sendTelegram(historyId) {
+    setNotifyBusy(`telegram:${historyId}`); setError(''); setSuccess('');
     try {
-
-      const result = await api('/api/notify/email', {
-
+      const result = await api('/api/notify/telegram', {
         method: 'POST',
-
-        body: JSON.stringify({ history_id: historyId, recipient_email: email.trim() })
-
+        body: JSON.stringify({ history_id: historyId })
       });
-
-      setSuccess(result.message || 'Đã gửi email.');
-
+      setSuccess(result.message || 'Đã gửi kết quả đến Telegram Bot.');
     } catch (err) { setError(err.message); }
-
     finally { setNotifyBusy(''); }
-
   }
-
-
 
   async function clearHistory() {
 
@@ -835,7 +835,7 @@ function App() {
 
           <div className={`api-status ${online ? 'online' : 'offline'}`}>
 
-            <span /> {online ? 'API đang hoạt động' : 'API chưa kết nối'}
+            <span /> {connecting ? 'Đang kết nối API…' : online ? 'API đang hoạt động' : 'API chưa kết nối'}
 
           </div>
 
@@ -845,6 +845,8 @@ function App() {
 
         <div className="page-content">
 
+          {connecting && <p role="status">Đang tải dữ liệu. Nếu máy chủ đang khởi động, trang sẽ tự kết nối lại.</p>}
+          {!connecting && !online && <button className="btn btn-primary" onClick={() => setRetry(n => n + 1)}>Kết nối lại</button>}
           {error && <div className="alert alert-error"><AlertTriangle size={18} /><span>{error}</span><button onClick={() => setError('')} aria-label="Đóng"><XCircle size={17} /></button></div>}
 
           {success && <div className="alert alert-success"><CheckCircle2 size={18} /><span>{success}</span><button onClick={() => setSuccess('')} aria-label="Đóng"><XCircle size={17} /></button></div>}
@@ -947,15 +949,15 @@ function App() {
 
                     health={health}
 
-                    email={email}
 
-                    setEmail={setEmail}
+
+
 
                     notifyBusy={notifyBusy}
 
                     
 
-                    onEmail={sendEmail}
+                    onTelegram={sendTelegram}
 
                   />}
 
@@ -1029,15 +1031,15 @@ function App() {
 
                     health={health}
 
-                    email={email}
 
-                    setEmail={setEmail}
+
+
 
                     notifyBusy={notifyBusy}
 
                     
 
-                    onEmail={sendEmail}
+                    onTelegram={sendTelegram}
 
                   />
 
@@ -1173,32 +1175,18 @@ function PredictionResult({ result }) {
 
 }
 
-// BREASTCARE_EMAIL_ONLY_V1: Người truy cập nhập email của chính mình, backend gửi tới đó.
-function NotificationPanel({ historyId, health, email, setEmail, notifyBusy, onEmail }) {
+function NotificationPanel({ historyId, health, notifyBusy, onTelegram }) {
   if (!historyId) return null;
-  const emailBusy = notifyBusy === `email:${historyId}`;
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const telegramBusy = notifyBusy === `telegram:${historyId}`;
   return <div className="notification-panel">
-    <div className="notification-heading"><Mail size={16} /><b>Nhận kết quả dự đoán qua email</b></div>
-    <p>Nhập email của bạn để nhận kết quả dự đoán của ca vừa phân tích.</p>
-    <div className="email-send-row">
-      <input
-        type="email"
-        aria-label="Địa chỉ email nhận kết quả"
-        placeholder="Email của bạn, ví dụ: ban@gmail.com"
-        value={email}
-        maxLength={254}
-        autoComplete="email"
-        onChange={event => setEmail(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter' && validEmail && !emailBusy && health?.email_configured) onEmail(historyId); }}
-      />
-      <button className="btn btn-email" onClick={() => onEmail(historyId)}
-        disabled={emailBusy || !health?.email_configured || !validEmail}>
-        <Mail size={16} /> {emailBusy ? 'Đang gửi...' : 'Gửi kết quả vào email của tôi'}
-      </button>
-    </div>
-    {!health?.email_configured && <small className="config-hint">Chưa cấu hình Gmail SMTP trên Backend.</small>}
-    <small className="privacy-hint">Email được gửi tới địa chỉ bạn vừa nhập. Tài khoản gửi và mật khẩu SMTP chỉ nằm trên Backend. Chỉ gửi dữ liệu bạn có quyền chia sẻ.</small>
+    <div className="notification-heading"><Bot size={18} /><b>Gửi kết quả đến Telegram Bot</b></div>
+    <p>Kết quả được gửi đến cuộc trò chuyện Telegram đã cấu hình trên Backend.</p>
+    <button className="btn btn-primary" onClick={() => onTelegram(historyId)}
+      disabled={Boolean(notifyBusy) || !health?.telegram_configured}>
+      <Send size={16} /> {telegramBusy ? 'Đang gửi...' : 'Gửi đến Telegram Bot'}
+    </button>
+    {!health?.telegram_configured && <small className="config-hint">Chưa cấu hình Telegram Bot. Cần điền TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trên Backend, sau đó khởi động lại Backend và tải lại trang.</small>}
+    <small className="privacy-hint">Bot Token được lưu trên Backend. Tin nhắn gửi tới Chat ID đã cấu hình, không tự gửi tới tài khoản Telegram của người đang truy cập website.</small>
   </div>;
 }
 

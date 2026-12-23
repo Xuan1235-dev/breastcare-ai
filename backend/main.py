@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Literal
 from urllib.error import HTTPError, URLError
@@ -11,9 +10,6 @@ from uuid import UUID, uuid4
 import json
 import math
 import os
-import re
-import smtplib
-import ssl
 from functools import lru_cache
 from threading import BoundedSemaphore
 
@@ -126,10 +122,6 @@ class BatchInput(BaseModel):
 
 class NotifyInput(BaseModel):
     history_id: str = Field(min_length=1, max_length=36)
-
-
-class EmailNotifyInput(NotifyInput):
-    recipient_email: str = Field(min_length=5, max_length=254)
 
 
 class AgentMessage(BaseModel):
@@ -298,39 +290,6 @@ def send_telegram(message: str) -> None:
         raise HTTPException(status_code=502, detail="Backend khong ket noi duoc Telegram")
 
 
-def send_email(recipient: str, subject: str, body: str) -> None:
-    host = os.getenv("SMTP_HOST", "").strip()
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USER", "").strip()
-    password = os.getenv("SMTP_PASSWORD", "")
-    sender = os.getenv("SMTP_FROM", username).strip()
-    use_tls = os.getenv("SMTP_USE_TLS", "true").lower() in {"1", "true", "yes", "on"}
-    if not host or not sender:
-        raise HTTPException(status_code=503, detail="Chua cau hinh SMTP_HOST va SMTP_FROM tren Backend")
-    message = EmailMessage()
-    message["From"] = sender
-    message["To"] = recipient
-    message["Subject"] = subject
-    message.set_content(body)
-    try:
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=25) as server:
-                if username:
-                    server.login(username, password)
-                server.send_message(message)
-        else:
-            with smtplib.SMTP(host, port, timeout=25) as server:
-                server.ehlo()
-                if use_tls:
-                    server.starttls(context=ssl.create_default_context())
-                    server.ehlo()
-                if username:
-                    server.login(username, password)
-                server.send_message(message)
-    except (smtplib.SMTPException, OSError) as exc:
-        raise HTTPException(status_code=502, detail=f"Gui email that bai: {exc.__class__.__name__}")
-
-
 @app.get("/api/health")
 def health():
     try:
@@ -345,7 +304,6 @@ def health():
         "dataset_loaded": True,
         "database_connected": database_ok,
         "telegram_configured": bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID")),
-        "email_configured": bool(os.getenv("SMTP_HOST") and os.getenv("SMTP_FROM", os.getenv("SMTP_USER"))),
         "version": "3.1.0",
     }
 
@@ -500,22 +458,6 @@ def notify_telegram(
     return {"sent": True, "message": "Da gui ket qua toi Telegram Bot"}
 
 
-@app.get('/api/agent/status')
-def agent_status():
-    from breastcare_agent.ollama_local import configuration, status
-    _, name = configuration()
-    available = status()
-    corpus = ROOT / 'breastcare_agent' / 'corpus.json'
-    try:
-        passages = len(json.loads(corpus.read_text(encoding='utf-8'))) if corpus.exists() else 0
-    except (OSError, ValueError):
-        passages = 0
-    enabled = os.getenv('AGENT_ENABLED', 'true').lower() == 'true'
-    return {'enabled': enabled, 'local_available': available,
-            'external_provider': 'Ollama (cục bộ)', 'provider': 'Ollama (cục bộ)',
-            'model': name, 'configured': enabled and available and passages > 0,
-            'has_key': True, 'passages': passages}
-
 @app.post('/api/agent/analyze')
 def analyze_case(data: AgentInput, x_session_id: str = Header(..., alias='X-Session-ID')):
     session_id = require_session_id(x_session_id)
@@ -535,21 +477,6 @@ def analyze_case(data: AgentInput, x_session_id: str = Header(..., alias='X-Sess
         raise HTTPException(status_code=503, detail='Không tải được công cụ Agent hoặc kho tài liệu. Kiểm tra cấu hình backend.')
     finally:
         agent_slots.release()
-
-
-@app.post("/api/notify/email")
-def notify_email(
-    data: EmailNotifyInput,
-    x_session_id: str = Header(..., alias="X-Session-ID"),
-):
-    session_id = require_session_id(x_session_id)
-    recipient = data.recipient_email.strip()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient):
-        raise HTTPException(status_code=422, detail="Dia chi email khong hop le")
-    record = get_owned_record(data.history_id, session_id)
-    subject = "BreastCare AI - Ket qua du doan hoc may"
-    send_email(recipient, subject, notification_summary(record))
-    return {"sent": True, "message": f"Da gui ket qua toi {recipient}"}
 
 
 if RESULTS_PATH.is_file():
