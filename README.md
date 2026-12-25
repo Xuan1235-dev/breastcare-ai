@@ -21,6 +21,10 @@ python -m venv .venv
 
 Nếu đã có `.venv` hoạt động thì không cần tạo lại môi trường.
 
+### Khởi động nhanh trên máy đã cài đặt
+
+Nhấp đúp `KHOI_DONG_AI.bat` và giữ cửa sổ mở. Chạy `CAU_HINH_RENDER.bat` một lần nếu muốn tự động cập nhật URL trên Render. Dùng `DEMO_LOCAL.bat` để chạy cục bộ. Xem mục 8 trong `HUONG_DAN_MA_NGUON.md` để biết chi tiết.
+
 ### Chạy Backend
 
 ```powershell
@@ -62,7 +66,7 @@ Lần kiểm tra ngày 09/11/2026 đã tạo môi trường hoạt động `.ven
 .\.venv-retrain\Scripts\python.exe -m uvicorn backend.main:app --reload
 ```
 
-Script đọc trực tiếp `data/breast_cancer.csv` có nhãn `malignant` (0=lành tính, 1=ác tính), kiểm tra dữ liệu rồi chia tập theo seed 42. Không ghi đè dữ liệu nguồn bằng dataset đóng gói trong sklearn. Model cũ được giữ ở `models/before_retrain/`.
+Script đọc trực tiếp `data/breast_cancer.csv` có nhãn `malignant` (0=lành tính, 1=ác tính), kiểm tra dữ liệu rồi chia tập theo seed 42. Không ghi đè dữ liệu nguồn bằng dataset đóng gói trong sklearn.
 
 Các báo cáo mới: `results/split_metrics.csv`, `results/{train,validation,test}_predictions.csv`, `results/{train,validation,test}_errors.csv`, `results/threshold_comparison.csv`. Cột `source_row` là số dòng trong CSV nguồn (tính cả tiêu đề). `Error_Rate` là tỷ lệ sai trên toàn tập; `False_Negative_Rate` là tỷ lệ bỏ sót trong các mẫu ác tính. Xác suất ác tính của từng mẫu không phải tỷ lệ sai của mô hình.
 

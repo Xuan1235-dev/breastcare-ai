@@ -13,11 +13,9 @@ data/history.db
 *.sqlite
 *.sqlite3
 .DS_Store
-.env
-.venv/
-venv/
-__pycache__/
-*.pyc
-frontend/node_modules/
-frontend/dist/
-data/history.db
+/.backup/
+/breastcare-tests-*/
+/agent_backup_*/
+/agent-transfer-temp/
+/frontend/breastcare_backup_*/
+*.bak-*
