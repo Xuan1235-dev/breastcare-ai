@@ -1,3 +1,4 @@
+import { Sparkles, ChevronDown } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './agent-panel.css';
 
@@ -84,7 +85,7 @@ export default function AgentPanel({ api, singleResult, batchResult, history = [
   }, [caseKey, enabled, status?.configured, tab, activeCase]);
 
   return <div className="bc-agent">
-    <button className="bc-agent-launch" aria-expanded={open} aria-controls="bc-agent-panel" onClick={()=>{if (!open) checkStatus(); setOpen(!open);}}>✦ Trợ lý AI {open ? '−' : '+'}</button>
+    <button className="bc-agent-launch" aria-expanded={open} aria-controls="bc-agent-panel" onClick={()=>{if (!open) checkStatus(); setOpen(!open);}}>{open ? <ChevronDown size={20}/> : <Sparkles size={19}/>} Trợ lý AI</button>
     {open && <section id="bc-agent-panel" className="bc-agent-panel" aria-label="Trợ lý giải thích ca bệnh">
       <header><div><strong>BreastCare · Trợ lý AI</strong><p>Giải thích mô hình · Tra cứu có nguồn</p></div><button aria-label="Đóng trợ lý" onClick={()=>{setOpen(false); onClose?.();}}>×</button></header>
       <div className="bc-agent-body">

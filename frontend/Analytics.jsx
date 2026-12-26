@@ -37,12 +37,12 @@ function Overview({ info, dataset: d, navigate }) {
   const cards = [
     [Database, 'Tổng số mẫu', d.total, 'Bộ dữ liệu WDBC'],
     [Layers, 'Đặc trưng', d.feature_count, d.missing_values + ' giá trị thiếu'],
-    [Brain, 'Mô hình đang dùng', info.model, 'Ngưỡng phân loại ' + pct(info.threshold)],
+    [Brain, 'Mô hình', info.model, 'Ngưỡng phân loại ' + pct(info.threshold)],
     [Target, 'Độ chính xác', pct(m.Accuracy), (m.True_Negatives + m.True_Positives) + '/' + split.test + ' mẫu kiểm thử'],
   ];
   return <>
     <div className="bc-stats">{cards.map(([Icon, name, value, hint]) =>
-      <div className="card" key={name}><div className="bc-label"><Icon size={19}/>{name}</div>
+      <div className="card" key={name}><div className="bc-label"><Icon size={19} strokeWidth={2}/>{name}</div>
         <strong>{value}</strong><div className="bc-sub">{hint}</div></div>)}</div>
     <div className="bc-pair">
       <section className="card"><h2>Phân bố nhãn</h2>
@@ -67,7 +67,7 @@ function Overview({ info, dataset: d, navigate }) {
       </section>
       <Matrix row={m} title={info.model+' · Kiểm thử'}/>
     </div>
-    <div><button className="btn btn-primary" onClick={()=>navigate('personal')}>Dự đoán cá nhân <ArrowRight size={17}/></button></div>
+
   </>;
 }
 

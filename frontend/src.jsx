@@ -16,9 +16,9 @@ import './style.css';
 
 import AgentPanel from './AgentPanel.jsx';
 
-import './readability.css';
 import Analytics from './Analytics.jsx';
-import { LayoutDashboard, ChartColumn, Database } from 'lucide-react';
+import './readability.css';
+import { LayoutDashboard, ChartColumn, Database, Ribbon, ArrowRight, CalendarDays, ChevronRight, Microscope } from 'lucide-react';
 
 
 
@@ -772,19 +772,19 @@ function App() {
 
   return (
 
-    <div className="app-shell">
+    <div className="app-shell" data-page={tab}>
 
       <aside className="sidebar">
 
         <div className="brand">
 
-          <div className="brand-mark"><HeartPulse size={25} /></div>
+          <div className="brand-mark"><Ribbon size={32} strokeWidth={2.4} /></div>
 
           <div className="brand-copy">
 
-            <strong>Chẩn đoán ung thư vú</strong>
+            <strong>BreastCare <em>AI</em></strong>
 
-            <small>HỆ THỐNG HỖ TRỢ PHÂN LOẠI</small>
+            <small>Hỗ trợ phân loại ung thư vú</small>
 
           </div>
 
@@ -803,7 +803,7 @@ function App() {
 
         <div className="sidebar-bottom">
 
-          <div className="edition"><span className="edition-dot" /> DEMO VERSION 2.1</div>
+          <div className="edition"><Microscope size={21}/><div>BreastCare AI <b>v3.1</b><small>Phiên bản học tập</small></div></div>
 
         </div>
 
@@ -815,7 +815,8 @@ function App() {
 
         <header className="topbar">
 
-          <div className="breadcrumb"><span>BreastCare AI</span><b>/</b><strong>{pages[tab][0]}</strong></div>
+          <div className="breadcrumb"><span>BreastCare AI</span><ChevronRight size={15}/><strong>{pages[tab][0]}</strong></div>
+          <div className="today"><CalendarDays size={16}/>{new Date().toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'})}</div>
 
           <div className={`api-status ${online ? 'online' : 'offline'}`}>
 
@@ -823,6 +824,7 @@ function App() {
 
           </div>
 
+          <AgentPanel api={api} singleResult={singleResult} batchResult={batchResult} history={history} tab={tab} activeCase={agentCase} onClose={() => setAgentCase(null)} />
         </header>
 
 
@@ -839,8 +841,9 @@ function App() {
 
           {['overview', 'comparison', 'explore'].includes(tab) && (
             <>
-              <PageHeading eyebrow="BREASTCARE AI · WDBC" title={pages[tab][0]} description={{
-                overview: 'Theo dõi dữ liệu huấn luyện và hiệu quả của mô hình đang dùng để dự đoán.',
+              <PageHeading eyebrow={tab === 'overview' ? 'BREASTCARE AI' : 'DỮ LIỆU WDBC'} title={pages[tab][0]}
+                right={tab === 'overview' && <button className="btn btn-primary" onClick={()=>navigate('personal')}>Dự đoán mới <ArrowRight size={17}/></button>} description={{
+                overview: 'Khám phá dữ liệu WDBC và kết quả đánh giá mô hình.',
                 comparison: 'So sánh các mô hình trên cùng tập mẫu. Lớp dương là mẫu ác tính.',
                 explore: 'Khảo sát phân bố từng đặc trưng nhân tế bào theo nhãn gốc của bộ dữ liệu WDBC.'
               }[tab]} />
@@ -932,7 +935,7 @@ function App() {
 
                 <aside className="card result-card">
 
-                  <div className="card-heading"><div><h2>Kết quả dự đoán</h2><p>Phản hồi từ mô hình trên Backend.</p></div></div>
+                  <div className="card-heading"><div><h2>Kết quả dự đoán</h2><p>Phân loại mẫu bằng {info?.model || 'mô hình học máy'}.</p></div></div>
 
                   {singleResult ? <PredictionResult result={singleResult} /> : <EmptyResult />}
 
@@ -1016,7 +1019,7 @@ function App() {
 
             <>
 
-              <PageHeading eyebrow="DỮ LIỆU ĐÃ LƯU" title="Lịch sử phiên" description="Các lần dự đoán được lưu ở cơ sở dữ liệu Backend và vẫn còn sau khi tải lại trang hoặc mở lại trình duyệt này." right={<div className="heading-actions"><button className="btn btn-light" onClick={() => refreshHistory().catch(err => setError(err.message))}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-danger" onClick={clearHistory} disabled={!history.length || busy}><Trash2 size={16} /> Xóa lịch sử</button></div>} />
+              <PageHeading eyebrow="DỮ LIỆU ĐÃ LƯU" title="Lịch sử phiên" description="Xem lại các lần dự đoán trong phiên trên trình duyệt này." right={<div className="heading-actions"><button className="btn btn-light" onClick={() => refreshHistory().catch(err => setError(err.message))}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-danger" onClick={clearHistory} disabled={!history.length || busy}><Trash2 size={16} /> Xóa lịch sử</button></div>} />
 
               <div className="history-summary">
 
@@ -1072,13 +1075,12 @@ function App() {
 
 
 
-          <footer className="page-footer"><ShieldCheck size={16} /><span>{DISCLAIMER}</span><b>BREASTCARE AI · DEMO VERSION 2.1</b></footer>
+          <footer className="page-footer"><ShieldCheck size={16} /><span>{DISCLAIMER}</span><b>BREASTCARE AI · V3.1</b></footer>
 
         </div>
 
       </main>
 
-      <AgentPanel api={api} singleResult={singleResult} batchResult={batchResult} history={history} tab={tab} activeCase={agentCase} onClose={() => setAgentCase(null)} />
 
     </div>
 
@@ -1090,13 +1092,13 @@ function App() {
 
 function PageHeading({ eyebrow, title, description, right }) {
 
-  return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{description}</p></div>{right && <div>{right}</div>}</div>;
+  return <div className="page-heading"><div><p className="eyebrow"><HeartPulse size={16}/>{eyebrow}</p><h1>{title}</h1><p>{description}</p>{right}</div></div>;
 
 }
 
 function EmptyResult({ history = false }) {
 
-  return <div className="empty-result"><div className="empty-symbol">{history ? <History size={28} /> : <Activity size={28} />}</div><h3>{history ? 'Chưa có lịch sử dự đoán' : 'Chưa có kết quả'}</h3><p>{history ? 'Sau khi bạn thực hiện dự đoán cá nhân hoặc hàng loạt, các bản ghi sẽ xuất hiện tại đây.' : 'Nhập các đặc trưng ở bên trái rồi nhấn “Phân tích mẫu” để xem kết quả.'}</p></div>;
+  return <div className="empty-result"><div className="empty-symbol">{history ? <History size={28} /> : <Activity size={28} />}</div><h3>{history ? 'Chưa có lịch sử dự đoán' : 'Chưa có kết quả'}</h3><p>{history ? 'Sau khi bạn thực hiện dự đoán cá nhân hoặc hàng loạt, các bản ghi sẽ xuất hiện tại đây.' : 'Nhập các đặc trưng rồi nhấn “Phân tích mẫu” để xem kết quả.'}</p></div>;
 
 }
 
